@@ -7,7 +7,8 @@ Escola Agrícola Municipal Carlos Heins Funke — Joinville/SC
 > retrato atualizado de funcionalidades, autenticação e segurança, ver o
 > [README.md](README.md). O que segue abaixo foi atualizado nos pontos que
 > mudaram de rumo (autenticação, janela de agendamento, Grade da semana,
-> Projeto Maker), mas mantém o objetivo original como registro histórico.
+> Projeto Maker e impressão em vez do envio da tabela semanal), mas mantém o
+> objetivo original como registro histórico.
 
 ## Objetivo
 
@@ -17,7 +18,7 @@ Mesma arquitetura já usada com sucesso no dashboard de monitoramento de idas ao
 
 Este diretório já contém pronto:
 - `src/lib/schedule-config.js` — toda a lógica de horários/kits/dias da semana, extraída e validada no protótipo.
-- `functions/index.js` — a Cloud Function agendada que envia os e-mails (completa, só falta configurar os secrets e fazer deploy).
+- `functions/index.js` — Cloud Functions para autenticação do gestor e manutenção das reservas do Projeto Maker.
 - `functions/package.json`, `firebase.json`, `firestore.rules` — configuração do Firebase.
 
 **Status:** o frontend React (`web/`) e o deploy já foram concluídos e o site está em produção — ver o [README.md](README.md) para o estado atual. Este documento descreve o plano original que guiou essa construção.
@@ -122,32 +123,13 @@ Portar exatamente o comportamento já validado no protótipo HTML (peça para ve
 
 ### 5. Projeto Maker *(recurso novo, não previsto no plano original)*
 - Reserva recorrente e permanente do Kit Vermelho (Sala Maker), segunda a quinta, 5ª aula da manhã + 1ª aula da tarde, atribuída a Ana Lúcia Steinbach.
-- Mantida automaticamente pela Cloud Function `garantirReservasProjetoMaker()` (chamada a cada execução de `enviarResumoSemanal`), gerando reservas reais e canceláveis com um buffer rolante de 6 semanas à frente. Um doc de controle (`config/projetoMakerHorizonte`) garante que um dia cancelado manualmente nunca seja recriado.
+- Mantida automaticamente pela Cloud Function agendada, gerando reservas reais e canceláveis com um buffer rolante de 6 semanas à frente. Um doc de controle (`config/projetoMakerHorizonte`) garante que um dia cancelado manualmente nunca seja recriado.
 
 ---
 
-## Envio automático (já pronto em `functions/index.js`)
+## Rotina automática do Projeto Maker
 
-A função `enviarResumoSemanal` é um **agendador nativo do Firebase** (`onSchedule`, cron `0 12 * * 5`, fuso `America/Sao_Paulo`) — roda sozinha toda sexta-feira ao meio-dia, sem depender do site estar aberto. Ela:
-
-1. Calcula a semana seguinte (segunda a sexta).
-2. Busca em `reservas` tudo dentro desse intervalo.
-3. Agrupa por `professorEmail` e manda um e-mail individual por professor(a) com e-mail cadastrado.
-4. Busca todos os `gestores` e manda pra cada um a agenda completa da semana.
-
-Também inclui `testarEnvioAgora`, uma função HTTP para disparar o envio manualmente durante os testes (sem esperar sexta-feira chegar).
-
-### Configurar as credenciais de e-mail (uma vez, antes do primeiro deploy)
-
-```bash
-firebase functions:secrets:set EMAIL_USER
-firebase functions:secrets:set EMAIL_PASS
-```
-
-- `EMAIL_USER`: o endereço Gmail que vai aparecer como remetente.
-- `EMAIL_PASS`: uma **senha de app** do Gmail (não a senha normal da conta) — gerar em [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), exige verificação em duas etapas ativada na conta.
-
-Se preferir não usar Gmail, trocar o bloco `nodemailer.createTransport({...})` em `functions/index.js` por outro provedor (Resend, SendGrid, Mailgun etc. — todos têm exemplos prontos de integração com Nodemailer).
+A função agendada em `functions/index.js` roda toda sexta-feira ao meio-dia (`America/Sao_Paulo`) e mantém as reservas recorrentes futuras do Projeto Maker. O envio semanal da tabela foi removido; a planilha pode ser impressa pelo botão na área do gestor.
 
 ---
 
@@ -155,9 +137,9 @@ Se preferir não usar Gmail, trocar o bloco `nodemailer.createTransport({...})` 
 
 1. `firebase login`
 2. `firebase init` neste diretório — escolher **Firestore** e **Functions** (já existem os arquivos de config, o `init` vai perguntar se quer sobrescrever: dizer não para não perder o que já está pronto).
-3. `firebase functions:secrets:set EMAIL_USER` e `EMAIL_PASS` (ver acima).
+3. `firebase functions:secrets:set GESTOR_CODE` (ver acima).
 4. `firebase deploy --only firestore:rules,functions`
-5. Testar: abrir a URL da função `testarEnvioAgora` no navegador (aparece no terminal após o deploy) e conferir se o e-mail chega.
+5. Conferir os logs da função para validar a manutenção das reservas recorrentes do Projeto Maker.
 6. ~~Criar o frontend React...~~ — feito, vive em `web/`. Para rodar/deployar de novo, ver "Rodando localmente" e "Deploy" no [README.md](README.md).
 7. ~~`vercel deploy`...~~ — feito; o site está publicado em `agenda-chromebooks.vercel.app`. Deploys seguintes: `vercel --prod` a partir da raiz do repo + `vercel alias set` (ver README para o porquê do passo extra).
 
